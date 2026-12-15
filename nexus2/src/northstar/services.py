@@ -6,7 +6,7 @@ from .errors import CustomerNotFoundError
 from .models import Customer, CustomerTier
 from .policies import CustomerValidationPolicy
 from .repository import CustomerRepository
-
+from .audit import AuditLog # New
 
 class CustomerRegistrationService:
     """A comparatively clean service introduced in a newer module."""
@@ -57,27 +57,43 @@ class CustomerLifecycleService:
         repository: CustomerRepository,
         authorization: AuthorizationService,
         events: EventBus,
+        audit: AuditLog,
     ) -> None:
         self._repository = repository
         self._authorization = authorization
         self._events = events
+        # Receive the audit dependency so Lifecyle service can record accepted actions.
+        self._audit = audit
 
     def deactivate(self, actor: Actor, customer_id: str, reason: str) -> Customer:
+        # Check aithorization before looking up or changing customer data.
         self._authorization.require_customer_management(actor)
         customer = self._repository.get(customer_id)
         if customer is None:
             raise CustomerNotFoundError(customer_id)
 
-        if len(reason.strip()) < 5:
+        # Validate trimmed reason
+        clean_reason = reason.strip()
+        if len(clean_reason) < 5:
             raise ValueError("deactivation reason must contain at least five characters")
 
+        # All checks passed, deactivate and save customer.
         customer.active = False
         self._repository.save(customer)
+
+        # Record the action before publishing because a notification failure propagates.
+        self._audit.deactivate_record(
+            customer.customer_id,
+            actor.user_id,
+            clean_reason,
+        )
+
+        # Publish customer identity and email while keeping the reason internal.
         self._events.publish(
             DomainEvent(
                 event_type="customer.deactivated",
                 customer_id=customer.customer_id,
-                payload={"email": customer.email, "reason": reason.strip()},
+                payload={"email": customer.email},
             )
         )
         return customer

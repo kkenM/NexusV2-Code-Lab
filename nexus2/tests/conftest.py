@@ -10,6 +10,7 @@ from northstar.notifications import (
 from northstar.policies import CustomerValidationPolicy
 from northstar.repository import InMemoryCustomerRepository
 from northstar.services import CustomerLifecycleService, CustomerRegistrationService
+from northstar.audit import AuditLog
 
 
 @pytest.fixture
@@ -45,8 +46,10 @@ def registration(repository, auth, validation, event_bus):
 
 
 @pytest.fixture
-def lifecycle(repository, auth, event_bus):
-    return CustomerLifecycleService(repository, auth, event_bus)
+def lifecycle(repository, auth, event_bus, tmp_path):
+    # pytest supplies a separate temp directory for each test.
+    audit = AuditLog(tmp_path / "audit.jsonl")
+    return CustomerLifecycleService(repository, auth, event_bus, audit)
 
 
 @pytest.fixture

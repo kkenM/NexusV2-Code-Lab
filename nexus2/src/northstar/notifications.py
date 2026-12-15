@@ -22,5 +22,6 @@ class CustomerNotificationSubscriber:
 
         if event.event_type == "customer.created":
             self.client.send(email, f"Welcome to Atlas, {event.payload.get('name', 'customer')}!")
+        # Send required message without including internal reason.    
         elif event.event_type == "customer.deactivated":
-            self.client.send(email, f"Your Atlas account has been deactivated: {event.payload.get('reason', '')}")
+            self.client.send(email, f"Your Atlas account has been deactivated.")
